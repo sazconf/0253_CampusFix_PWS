@@ -1,0 +1,133 @@
+@startuml CampusFix_UseCase
+
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam actorStyle stickman
+skinparam ranksep 250
+
+actor Reporter
+actor Administrator as Admin
+actor Technician
+
+rectangle "CampusFix Web Service API" {
+
+    package "Authentication & Security" {
+        usecase "Register Account" as UC_Register
+        usecase "Login (bcrypt + JWT)" as UC_Login
+        usecase "Refresh Token (Rotation)" as UC_Refresh
+        usecase "Logout" as UC_Logout
+    }
+
+    package "Reporter Functions" {
+        usecase "View Dashboard" as UC_R_Dashboard
+        usecase "Submit Complaint" as UC_Submit
+        usecase "View & Filter Own Complaints" as UC_Own
+        usecase "View Complaint Status & History" as UC_Status
+        usecase "View Assigned Technician" as UC_Technician
+        usecase "View Completion Report" as UC_Report
+    }
+
+    package "Administrator Functions" {
+        usecase "View Dashboard" as UC_A_Dashboard
+        usecase "View & Filter All Complaints" as UC_All
+        usecase "Manage Complaints (CRUDS)" as UC_Manage
+        usecase "Manage User Accounts (CRUDS)" as UC_Users
+        usecase "Assign / Reassign Technician" as UC_Assign
+        usecase "Review Completion Report" as UC_Review
+        usecase "Request Rework with Remark" as UC_Rework
+        usecase "Change Complaint Status" as UC_Change
+        usecase "Close Complaint with Remark" as UC_Close
+    }
+
+    package "Technician Functions" {
+        usecase "View Dashboard" as UC_T_Dashboard
+        usecase "View & Search Assigned Tasks" as UC_Tasks
+        usecase "View Task Details" as UC_Details
+        usecase "Submit Completion Report" as UC_Complete
+    }
+
+    package "Notification Functions" {
+        usecase "View Notifications" as UC_Notifications
+        usecase "Mark Notifications as Read" as UC_Read
+    }
+
+    package "AI Assistant Functions" {
+        usecase "Chat with AI Assistant\n(Search, Filter & Insights)" as UC_AI_Chat
+        usecase "Manage Own Chat Sessions" as UC_AI_Sessions
+    }
+}
+
+Reporter --> UC_Register
+Reporter --> UC_Login
+Reporter --> UC_Refresh
+Reporter --> UC_Logout
+Reporter --> UC_R_Dashboard
+Reporter --> UC_Submit
+Reporter --> UC_Own
+Reporter --> UC_Status
+Reporter --> UC_Technician
+Reporter --> UC_Report
+Reporter --> UC_Notifications
+Reporter --> UC_Read
+Reporter --> UC_AI_Chat
+Reporter --> UC_AI_Sessions
+
+UC_Login <-- Admin
+UC_Refresh <-- Admin
+UC_Logout <-- Admin
+UC_A_Dashboard <-- Admin
+UC_All <-- Admin
+UC_Manage <-- Admin
+UC_Users <-- Admin
+UC_Assign <-- Admin
+UC_Review <-- Admin
+UC_Rework <-- Admin
+UC_Change <-- Admin
+UC_Close <-- Admin
+UC_Notifications <-- Admin
+UC_Read <-- Admin
+UC_AI_Chat <-- Admin
+UC_AI_Sessions <-- Admin
+
+Technician --> UC_Login
+Technician --> UC_Refresh
+Technician --> UC_Logout
+Technician --> UC_T_Dashboard
+Technician --> UC_Tasks
+Technician --> UC_Details
+Technician --> UC_Complete
+Technician --> UC_Notifications
+Technician --> UC_Read
+Technician --> UC_AI_Chat
+Technician --> UC_AI_Sessions
+
+note right of UC_Users
+  Admin user management applies to Reporter and Technician accounts only.
+  Admin accounts are provisioned outside the API via controlled Prisma
+  CLI seeding (no public Admin registration). API operations reject
+  creating another Admin or promoting users to Admin.
+end note
+
+note right of UC_AI_Chat
+  Role-aware AI assistant powered by an external LLM API:
+  - REPORTER: searches/filters/explains own complaints only.
+  - TECHNICIAN: searches/filters/explains assigned active tasks only.
+  - ADMIN: searches/filters/summarizes all complaints & eligible users.
+  LLM extracts structured intent only (no raw SQL generation).
+  Protected by strict session ownership & dedicated AI rate limiting.
+end note
+
+note bottom of "CampusFix Web Service API"
+  Stack: Node.js + Express REST API + PostgreSQL (Supabase) + Prisma ORM (10 tables).
+  Frontend lives in a separate repository; this backend serves Web App, Postman, & Swagger UI (/api-docs).
+  Canonical roles: REPORTER, ADMIN, TECHNICIAN.
+  Canonical statuses: UNDER_REVIEW, ASSIGNED_IN_PROGRESS, COMPLETED, CLOSED.
+  Security: bcrypt hashing, Bearer JWT (15m) + SHA-256 hashed 7d refresh token with rotation,
+  RBAC middleware, Helmet, strict CORS, express-rate-limit, & Vercel Edge Middleware Gateway
+  (Authorization header validation, edge rate limiting, routing proxy over Tailscale to VPS Nginx/PM2).
+  Images: Multer (JPEG/PNG/WebP, max 5 MB) -> Supabase Private Storage, authenticated streaming.
+  Testing: Jest unit tests + Supertest integration tests with coverage.
+end note
+
+@enduml

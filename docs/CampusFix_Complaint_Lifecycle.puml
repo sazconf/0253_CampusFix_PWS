@@ -1,0 +1,120 @@
+
+@startuml CampusFix_Complaint_Lifecycle
+
+title CampusFix - Complaint Lifecycle Activity Diagram
+
+skinparam shadowing false
+skinparam activity {
+    BackgroundColor White
+    BorderColor #555555
+    DiamondBackgroundColor #F2F2F2
+    DiamondBorderColor #555555
+    ArrowColor #555555
+    FontColor #222222
+}
+
+|Reporter|
+start
+:Enter complaint details;
+:Select complaint category;
+:Attach optional photo;
+:Submit complaint;
+
+|System|
+:Validate complaint data\nand category ID;
+
+if (Submission valid?) then (Yes)
+    :Save complaint;
+    :Set status to UNDER_REVIEW;
+    :Record initial status history;
+    :Notify all active Admins;
+else (No)
+    :Return validation error;
+    |Reporter|
+    :Correct complaint details;
+    :Resubmit complaint;
+    |System|
+    :Validate complaint data\nand category ID;
+    :Save complaint;
+    :Set status to UNDER_REVIEW;
+    :Record initial status history;
+    :Notify all active Admins;
+endif
+
+|Administrator|
+:Review complaint;
+
+if (Assign Technician?) then (Yes)
+    :Select active Technician;
+    :Assign Technician;
+
+    |System|
+    :Create assignment record;
+    :Set status to ASSIGNED_IN_PROGRESS;
+    :Record status history;
+    :Notify assigned Technician;
+
+    repeat
+        |Technician|
+        :View assigned task;
+        :Inspect facility;
+        :Perform physical maintenance;
+        :Prepare completion report;
+        :Attach mandatory photo;
+        :Enter mandatory remark;
+        :Submit completion report;
+
+        |System|
+        :Save completion report\n(review_status = PENDING;\npreserve historical reports);
+        :Notify all active Admins;
+
+        |Administrator|
+        :Review completion report;
+
+        if (Admin decision?) then (Request Rework)
+            :Enter mandatory rework remark;
+            |System|
+            :Set review_status = REWORK_REQUESTED\nwith remark, Admin ID, timestamp;
+            :Keep status ASSIGNED_IN_PROGRESS;
+            :Notify assigned Technician;
+        else (Final Decision)
+            break
+        endif
+    repeat while (Rework requested?)
+
+    if (Final outcome?) then (COMPLETED)
+        :Approve completion;
+        |System|
+        :Set review_status = APPROVED\nwith Admin ID & timestamp;
+        :Set status to COMPLETED;
+        :Record status history;
+        :Notify Reporter (if reporter_id not NULL);
+        stop
+    else (CLOSED)
+        :Enter closure remark;
+        |System|
+        :Set status to CLOSED;
+        :Save Admin closure remark;
+        :Record status history;
+        :Notify Reporter (if reporter_id not NULL);
+        stop
+    endif
+
+else (No - Close)
+    :Enter closure remark;
+    |System|
+    :Set status to CLOSED;
+    :Save Admin closure remark;
+    :Record status history;
+    :Notify Reporter (if reporter_id not NULL);
+    stop
+endif
+
+note right
+  Admin may also create complaints
+  directly without a Reporter
+  (entering at UNDER_REVIEW).
+  COMPLETED and CLOSED are final.
+end note
+
+@enduml

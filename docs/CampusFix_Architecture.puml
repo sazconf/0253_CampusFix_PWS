@@ -1,0 +1,113 @@
+@startuml CampusFix_Architecture
+
+title CampusFix Web Service v2.0 - System Architecture Diagram
+
+left to right direction
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment center
+skinparam ArrowColor #444444
+skinparam package {
+    BorderColor #555555
+}
+
+actor "Reporter" as Reporter
+actor "Administrator" as Admin
+actor "Technician" as Technician
+
+package "External Clients (Separate Repository / Tools)" {
+    component "Web Frontend App\n(Separate Repo)" as WebApp
+    component "Postman Collection\n(API Verification)" as Postman
+    component "Swagger UI\n(/api-docs)" as Swagger
+}
+
+package "API Gateway Layer (Vercel Edge Middleware)" {
+    component "Authorization Header\nValidation" as GwAuth
+    component "Edge Rate Limiting\n(General / Auth / AI)" as GwRate
+    component "Routing Proxy\n(X-Gateway-Proxy Headers)" as GwProxy
+    GwAuth --> GwRate
+    GwRate --> GwProxy
+}
+
+cloud "Tailscale Private Mesh\n(Encrypted WireGuard Tunnel)" as Tailscale
+
+package "Backend Server (VPS)" {
+    component "Nginx Reverse Proxy\n(TLS / Size Limit 6M / Headers)" as Nginx
+    component "PM2 Process Manager\n(Cluster / Auto-Restart)" as PM2
+
+    package "Node.js + Express REST API (Layered Architecture)" {
+        component "Routes\n(/api/v1/* & /api-docs)" as Routes
+        component "Middleware\n(Helmet, CORS, Auth JWT,\nRBAC, Rate Limit, Multer, Zod)" as Middleware
+        component "Controllers\n(HTTP Handlers)" as Controllers
+        component "Services\n(Business Logic, Transactions,\nAI Orchestration, Notifications)" as Services
+        component "Repositories\n(Prisma ORM Data Access)" as Repositories
+
+        Routes --> Middleware
+        Middleware --> Controllers
+        Controllers --> Services
+        Services --> Repositories
+    }
+
+    Nginx --> PM2
+    PM2 --> Routes
+}
+
+package "Cloud & External Services" {
+    database "Supabase PostgreSQL\n(10 Tables + CHECK XOR)" as Postgres
+    folder "Supabase Private Storage\n(Complaint & Completion Photos)" as Storage
+    component "External LLM API\n(Gemini - Structured Intent\n& Grounded Synthesis)" as LLM
+}
+
+Reporter --> WebApp
+Admin --> WebApp
+Technician --> WebApp
+
+WebApp --> GwAuth : HTTPS\nJSON + Multipart
+Postman --> GwAuth : HTTPS\nJSON + Multipart
+Swagger --> GwAuth : HTTPS\nBearer JWT
+
+GwProxy <--> Tailscale : Private Route
+Tailscale <--> Nginx : Internal HTTP\n(Private IP)
+
+Repositories <--> Postgres : Prisma Client\n(Pooled TLS)
+Services <--> Storage : Supabase SDK\n(Upload & Private Stream)
+Services <--> LLM : HTTPS API\n(No Raw SQL)
+
+note bottom of GwProxy
+  CPMK 4 Gateway Controls:
+  - Rejects missing/malformed Bearer token
+    on protected routes (HTTP 401)
+  - Enforces edge rate limiting (HTTP 429)
+  - Proxies requests with forwarding headers
+    to the VPS over Tailscale
+end note
+
+note bottom of Repositories
+  CPMK 3 Layered Backend:
+  - Strict separation: Routes -> Middleware
+    -> Controllers -> Services -> Repositories
+  - Global error handler & JSON envelope
+  - Verified via Jest unit tests &
+    Supertest integration tests (coverage)
+end note
+
+note right of LLM
+  Role-Aware AI Chatbot:
+  - LLM extracts structured filter intent only
+    (NEVER executes raw SQL)
+  - ChatService fetches RBAC-scoped rows
+    via existing Services/Repositories
+  - Dedicated stricter AI rate limiter
+  - Graceful HTTP 502/503 on AI failure
+end note
+
+note right of Storage
+  Private bucket access only:
+  - Multer memoryStorage (JPEG/PNG/WebP, <= 5 MB)
+  - Served exclusively via authenticated API
+    endpoints with role/ownership checks
+end note
+
+@enduml

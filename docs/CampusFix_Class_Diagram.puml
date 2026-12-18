@@ -1,0 +1,265 @@
+@startuml CampusFix_Class_Diagram
+
+title CampusFix Web Service v2.0 - Domain Class Diagram
+
+left to right direction
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+
+' =========================
+' ENUMERATIONS
+' =========================
+
+enum UserRole {
+    REPORTER
+    ADMIN
+    TECHNICIAN
+}
+
+enum ComplaintStatus {
+    UNDER_REVIEW
+    ASSIGNED_IN_PROGRESS
+    COMPLETED
+    CLOSED
+}
+
+enum ReviewStatus {
+    PENDING
+    APPROVED
+    REWORK_REQUESTED
+}
+
+enum ChatSender {
+    USER
+    ASSISTANT
+}
+
+' =========================
+' USER MANAGEMENT
+' =========================
+
+package "User Management" {
+
+    class User {
+        +id: int
+        +name: string
+        +email: string
+        +passwordHash: string
+        +role: UserRole
+        +isActive: boolean
+        +deletedAt: datetime [nullable]
+        +createdAt: datetime
+        +updatedAt: datetime
+    }
+
+    class AuthToken {
+        +id: int
+        +userId: int
+        +tokenHash: string
+        +expiresAt: datetime
+        +revokedAt: datetime [nullable]
+        +createdAt: datetime
+    }
+}
+
+' =========================
+' COMPLAINT MANAGEMENT
+' =========================
+
+package "Complaint Management" {
+
+    class ComplaintCategory {
+        +id: int
+        +name: string
+        +description: string
+        +createdAt: timestamp
+    }
+
+    class Complaint {
+        +id: int
+        +reporterId: int [nullable]
+        +createdByAdminId: int [nullable]
+        +categoryId: int
+        +title: string
+        +description: text
+        +location: string
+        +photoPath: string [nullable]
+        +status: ComplaintStatus
+        +adminClosureRemark: text [nullable]
+        +createdAt: datetime
+        +updatedAt: datetime
+    }
+
+    class Assignment {
+        +id: int
+        +complaintId: int
+        +technicianId: int
+        +assignedByAdminId: int
+        +assignedAt: datetime
+    }
+
+    class CompletionReport {
+        +id: int
+        +complaintId: int
+        +technicianId: int
+        +photoPath: string
+        +remark: text
+        +submittedAt: datetime
+        +reviewStatus: ReviewStatus
+        +reviewRemark: text [nullable]
+        +reviewedByAdminId: int [nullable]
+        +reviewedAt: datetime [nullable]
+    }
+
+    class ComplaintStatusHistory {
+        +id: int
+        +complaintId: int
+        +changedByUserId: int
+        +oldStatus: ComplaintStatus [nullable]
+        +newStatus: ComplaintStatus
+        +remark: text [nullable]
+        +createdAt: datetime
+    }
+}
+
+' =========================
+' NOTIFICATION MANAGEMENT
+' =========================
+
+package "Notification Management" {
+
+    class Notification {
+        +id: int
+        +userId: int
+        +complaintId: int [nullable]
+        +title: string
+        +message: text
+        +isRead: boolean
+        +readAt: datetime [nullable]
+        +createdAt: datetime
+    }
+}
+
+' =========================
+' AI ASSISTANT (ROLE-AWARE)
+' =========================
+
+package "AI Assistant" {
+
+    class ChatSession {
+        +id: int
+        +userId: int
+        +title: string
+        +createdAt: datetime
+        +updatedAt: datetime
+    }
+
+    class ChatMessage {
+        +id: int
+        +sessionId: int
+        +sender: ChatSender
+        +content: text
+        +metadata: jsonb [nullable]
+        +createdAt: datetime
+    }
+}
+
+' =========================
+' RELATIONSHIPS
+' =========================
+
+User "1" -- "0..*" AuthToken : authTokens
+User "0..1" <-- "0..*" Complaint : reporter
+User "0..1" <-- "0..*" Complaint : createdByAdmin
+ComplaintCategory "1" <-- "0..*" Complaint : category
+
+Complaint "1" -- "0..1" Assignment : currentAssignment
+
+User "1" <-- "0..*" Assignment : technician
+User "1" <-- "0..*" Assignment : assignedByAdmin
+
+Complaint "1" -- "0..*" CompletionReport : reports
+User "1" <-- "0..*" CompletionReport : submittedBy
+User "0..1" <-- "0..*" CompletionReport : reviewedByAdmin
+
+Complaint "1" -- "0..*" ComplaintStatusHistory : statusHistory
+User "1" <-- "0..*" ComplaintStatusHistory : changedBy
+
+User "1" -- "0..*" Notification : receives
+Complaint "0..1" <-- "0..*" Notification : relatedTo
+
+User "1" -- "0..*" ChatSession : owns
+ChatSession "1" -- "0..*" ChatMessage : messages
+
+' =========================
+' ENUMERATION RELATIONSHIPS
+' =========================
+
+User ..> UserRole
+Complaint ..> ComplaintStatus
+CompletionReport ..> ReviewStatus
+ChatMessage ..> ChatSender
+
+note right of User
+  Admin accounts are provisioned outside the API via
+  controlled Prisma CLI seeding (prisma/seed-admin.js).
+  No public Admin registration or API promotion to ADMIN.
+  Passwords are hashed with bcrypt (configured rounds).
+  Users are soft-deleted (email permanently reserved via UNIQUE);
+  deactivating or soft-deleting revokes all AuthTokens.
+  Auth: JWT access token (15m) + SHA-256 hashed 7d opaque
+  refresh token with atomic rotation & multi-session support.
+end note
+
+note right of Assignment
+  At most one current Assignment record per Complaint
+  (enforced by UNIQUE complaintId and Prisma transaction).
+  First assignment creates the record; reassignment updates
+  technicianId, assignedByAdminId, and assignedAt in place
+  without creating historical Assignment records, and notifies
+  both the new and previous Technicians.
+end note
+
+note right of CompletionReport
+  Photo (JPEG/PNG/WebP, max 5 MB via Multer memoryStorage)
+  and remark are mandatory. Stored privately in Supabase Storage
+  and served only through authenticated API endpoints.
+  reviewStatus: PENDING (default), APPROVED, REWORK_REQUESTED.
+  Rework requires reviewRemark, keeps status ASSIGNED_IN_PROGRESS,
+  and notifies the assigned Technician. Historical reports preserved.
+end note
+
+note right of ComplaintCategory
+  Six predefined categories seeded in PostgreSQL:
+  - Electrical Problems
+  - Plumbing & Water
+  - Furniture & Fixtures
+  - Building & Structural
+  - Cleaning & Sanitation
+  - IT & Network
+  Retrieved via authenticated GET /api/v1/categories
+  (accessible to Reporter, Admin, and Technician).
+  COMPLAINTS.category_id is NOT NULL with ON DELETE RESTRICT.
+end note
+
+note bottom of Complaint
+  reporterId and createdByAdminId are nullable individually,
+  but mutually exclusive (exactly one populated per row).
+  Enforced natively in PostgreSQL via CHECK constraint:
+  CHECK ((reporter_id IS NOT NULL) <> (created_by_admin_id IS NOT NULL))
+end note
+
+note bottom of ChatSession
+  Role-aware AI chatbot persistence (PostgreSQL via Prisma).
+  Strict userId ownership on all session & message operations
+  (HTTP 404 for missing or non-owned sessions).
+  AI never generates or executes raw SQL: the LLM extracts
+  structured search/filter intent, ChatService retrieves data
+  strictly via RBAC-scoped Services, and synthesizes a reply.
+  metadata (JSONB) records applied filters & matched record IDs.
+end note
+
+@enduml
