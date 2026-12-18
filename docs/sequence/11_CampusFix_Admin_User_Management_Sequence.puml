@@ -1,0 +1,101 @@
+@startuml CampusFix_Admin_User_Management_Sequence
+
+title CampusFix Web Service v2.0 - Admin User Account Management Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Administrator as Admin
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(UserController & UserService)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+
+note over Admin, DB
+  ADMIN accounts are provisioned out-of-band via Prisma CLI seeder
+  (prisma/seed-admin.js). User-management API endpoints manage
+  REPORTER and TECHNICIAN accounts only and reject ADMIN creation/promotion.
+end note
+
+== List, Search, Filter, and View User Accounts ==
+
+Admin -> Client : Open User Management
+Client -> Gateway : GET /api/v1/users?search=&role=&page=&per_page=\n(Bearer JWT)
+Gateway -> API : Proxy request
+API -> API : Verify JWT, active status, & ADMIN role
+
+alt Unauthorized or non-Admin caller
+    API --> Client : HTTP 401 / 403 - Forbidden
+else Authorized Admin
+    API -> DB : SELECT non-deleted REPORTER / TECHNICIAN users\nwith search, role filter, & pagination
+    DB --> API : Paginated users
+    API --> Client : HTTP 200 OK
+    opt View user details
+        Client -> Gateway : GET /api/v1/users/{id} (Bearer JWT)
+        Gateway -> API : Proxy request
+        API -> DB : SELECT user WHERE id = {id} AND deleted_at IS NULL
+        API --> Client : HTTP 200 (or 403 for ADMIN / 404 if missing)
+    end
+end
+
+== Create Technician or Reporter Account ==
+
+Admin -> Client : Submit new user (name, email, password, role)
+Client -> Gateway : POST /api/v1/users (Bearer JWT)
+Gateway -> API : Proxy request
+API -> API : Verify ADMIN role & Zod validate
+
+alt Requested role is ADMIN
+    API --> Client : HTTP 403 - Cannot create ADMIN via API
+else Validation fails
+    API --> Client : HTTP 422 - Validation error
+else Valid role (REPORTER or TECHNICIAN)
+    API -> DB : Check USERS.email uniqueness\n(including soft-deleted reserved emails)
+    alt Email conflict
+        API --> Client : HTTP 409 - Email already exists or reserved
+    else Available
+        API -> API : Hash password with bcrypt
+        API -> DB : INSERT USERS (is_active = true)
+        API --> Client : HTTP 201 Created (sanitized user DTO)
+    end
+end
+
+== Edit User, Switch Role & Disable / Reactivate ==
+
+Admin -> Client : Edit profile / switch role (REPORTER <-> TECHNICIAN)
+Client -> Gateway : PATCH /api/v1/users/{id} (Bearer JWT)
+Gateway -> API : Proxy request
+API -> DB : Find target user (deleted_at IS NULL)
+alt Target or new role is ADMIN
+    API --> Client : HTTP 403 - Admin role modification rejected
+else Valid update
+    API -> DB : UPDATE USERS (name, email, role, updated_at)
+    API --> Client : HTTP 200 OK
+end
+
+Admin -> Client : Disable or reactivate account
+Client -> Gateway : PATCH /api/v1/users/{id}/status\n({ is_active: boolean })
+Gateway -> API : Proxy request
+API -> DB : Prisma $transaction:\nUPDATE USERS SET is_active\nIF false -> revoke all AUTH_TOKENS for user_id
+API --> Client : HTTP 200 OK
+
+== Soft Delete User Account ==
+
+Admin -> Client : Confirm soft delete
+Client -> Gateway : DELETE /api/v1/users/{id} (Bearer JWT)
+Gateway -> API : Proxy request
+API -> DB : Find target user (deleted_at IS NULL)
+alt Missing or target is ADMIN
+    API --> Client : HTTP 404 / 403 - Cannot delete user
+else Valid soft delete
+    API -> DB : Prisma $transaction:\nUPDATE USERS SET deleted_at = NOW(), is_active = false\nUPDATE AUTH_TOKENS SET revoked_at = NOW() WHERE user_id = {id}
+    note right of DB
+      USERS.email remains UNIQUE and permanently reserved.
+    end note
+    API --> Client : HTTP 200 OK - Soft-deleted
+end
+
+@enduml

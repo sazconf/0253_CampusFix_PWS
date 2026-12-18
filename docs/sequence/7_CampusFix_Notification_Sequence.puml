@@ -1,0 +1,68 @@
+@startuml CampusFix_Notification_Sequence
+
+title CampusFix Web Service v2.0 - Notification Management
+
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor User
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(NotificationController &\nNotificationService)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+
+== Notification Creation (Internal Domain Triggers) ==
+
+note over API,DB
+Notifications are generated inside backend Services.
+Each recipient receives an individual record (no push/polling in v2.0).
+end note
+
+alt New complaint submitted
+    API -> DB : Insert notification for each active Admin
+else Complaint assigned or reassigned
+    API -> DB : Insert notification for newly assigned Technician
+    opt Reassignment (previous Technician exists)
+        API -> DB : Insert unassignment notification for previous Technician
+    end
+else Completion report submitted
+    API -> DB : Insert notification for each active Admin
+else Admin requests rework on completion report
+    API -> DB : Insert notification for currently assigned Technician
+else Complaint status changed
+    opt complaint.reporter_id IS NOT NULL
+        API -> DB : Insert notification for associated Reporter
+    end
+end
+
+== Retrieve Notifications ==
+
+User -> Client : Open notifications (or manual refresh)
+Client -> Gateway : GET /api/v1/notifications\n(Bearer JWT)
+Gateway -> API : Validate header & proxy
+API -> API : Verify JWT & DB active/non-deleted status
+API -> DB : SELECT NOTIFICATIONS WHERE user_id = authUser.id\nORDER BY created_at DESC, id DESC
+DB --> API : Paginated notifications + unread_count
+API --> Client : HTTP 200 OK (meta.pagination, meta.unread_count)
+
+== Mark Notification as Read ==
+
+User -> Client : Mark notification as read
+Client -> Gateway : PATCH /api/v1/notifications/{id}/read\n(Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> DB : Find notification WHERE id = {id} AND user_id = authUser.id
+
+alt Notification belongs to authenticated user
+    DB --> API : Notification found
+    API -> DB : Idempotent update: is_read = true,\nread_at = COALESCE(read_at, NOW())
+    DB --> API : Updated
+    API --> Client : HTTP 200 OK - Marked as read
+else Missing or owned by another user
+    DB --> API : NULL
+    API --> Client : HTTP 404 - Notification not found
+end
+
+@enduml

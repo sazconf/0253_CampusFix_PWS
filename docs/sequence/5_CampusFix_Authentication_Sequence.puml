@@ -1,0 +1,86 @@
+@startuml CampusFix_Authentication_Sequence
+
+title CampusFix Web Service v2.0 - Registration, bcrypt, JWT & Refresh Token Sequence
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor User
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel Edge Middleware)" as Gateway
+control "Express API\n(AuthController & AuthService)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+
+== Reporter Registration (Rate Limited) ==
+
+User -> Client : Submit registration (name, email, password)
+Client -> Gateway : POST /api/v1/auth/register
+Gateway -> Gateway : Edge auth-route rate limit check
+Gateway -> API : Proxy request
+API -> API : Express auth rate limiter + Zod validation\n(reject non-REPORTER role attempts with HTTP 403)
+API -> DB : Check USERS.email uniqueness\n(including soft-deleted reserved emails)
+
+alt Email already exists or reserved
+    DB --> API : Conflict
+    API --> Client : HTTP 409 - Email already registered
+else Available
+    API -> API : Hash password with bcrypt\n(configured BCRYPT_ROUNDS)
+    API -> DB : INSERT USERS (role = REPORTER, is_active = true)
+    DB --> API : Created user
+    API --> Client : HTTP 201 Created (sanitized user DTO)
+end
+
+== User Login (Rate Limited) ==
+
+User -> Client : Enter email and password
+Client -> Gateway : POST /api/v1/auth/login
+Gateway -> Gateway : Edge auth-route rate limit check
+Gateway -> API : Proxy request
+API -> DB : Find user by email
+
+alt User not found or bcrypt.compare() fails
+    API --> Client : HTTP 401 - Invalid credentials\n(does not reveal email existence)
+else Account disabled or soft-deleted
+    API --> Client : HTTP 403 - Account unavailable
+else Valid active user
+    API -> API : Issue 15m JWT access token\nand 7d opaque refresh token
+    API -> DB : Store SHA-256 hash in AUTH_TOKENS\n(multi-session supported)
+    DB --> API : Saved
+    API --> Client : HTTP 200 - { access_token, refresh_token, user }
+end
+
+== Token Refresh (Atomic Rotation) ==
+
+Client -> Gateway : POST /api/v1/auth/refresh\n({ refresh_token })
+Gateway -> API : Proxy request
+API -> DB : Prisma $transaction:\nFind SHA-256 token hash (unrevoked, unexpired,\nuser is_active = true AND deleted_at IS NULL)
+
+alt Invalid, expired, revoked, or inactive user
+    API --> Client : HTTP 401 - Re-authentication required
+else Valid refresh token
+    API -> DB : Revoke presented refresh token\n& store new SHA-256 hashed refresh token
+    API -> API : Issue new 15m JWT access token
+    API --> Client : HTTP 200 - New JWT + rotated refresh token
+end
+
+== User Logout ==
+
+User -> Client : Trigger logout
+Client -> Gateway : POST /api/v1/auth/logout\n(Bearer JWT + { refresh_token })
+Gateway -> API : Validate Bearer header & proxy
+API -> API : Auth middleware (JWT + DB active check)
+API -> DB : Revoke current refresh token in AUTH_TOKENS\n(other active sessions remain valid)
+DB --> API : Revoked
+API --> Client : HTTP 200 - Logged out
+
+note over API, DB
+  Public registration creates REPORTER accounts only.
+  ADMIN accounts are provisioned out-of-band via Prisma CLI seeder
+  (prisma/seed-admin.js); API rejects creating/promoting ADMIN.
+  Deactivating or soft-deleting a user revokes ALL active refresh tokens.
+  Protected endpoints verify JWT AND active/non-deleted DB status.
+end note
+
+@enduml

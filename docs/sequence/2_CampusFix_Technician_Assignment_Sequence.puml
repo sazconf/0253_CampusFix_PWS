@@ -1,0 +1,68 @@
+@startuml CampusFix_Technician_Assignment_Sequence
+
+title CampusFix Web Service v2.0 - Technician Assignment and Reassignment Sequence
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor Administrator as Admin
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(AssignmentController)" as Controller
+control "AssignmentService &\nNotificationService" as Service
+database "PostgreSQL\n(Prisma ORM)" as DB
+
+Admin -> Client : Open complaint
+Client -> Gateway : GET /api/v1/complaints/{id} (Bearer JWT)
+Gateway -> Controller : Proxy authenticated request
+Controller -> Service : getComplaint(authUser, id)
+Service -> DB : Retrieve complaint, category, and assignment
+DB --> Service : Complaint details (including category)
+Service --> Client : HTTP 200 - Complaint details
+
+Admin -> Client : Select active Technician
+Client -> Gateway : POST /api/v1/complaints/{id}/assign\n(Bearer JWT, { technician_id })
+Gateway -> Controller : Proxy authenticated request
+
+Controller -> Controller : Auth JWT -> RBAC (ADMIN)\n-> Zod validate technician_id
+Controller -> Service : assignTechnician(adminId, complaintId, technicianId)
+Service -> DB : Begin Prisma $transaction\nLock/read complaint & active TECHNICIAN
+
+alt Invalid complaint, terminal status (COMPLETED/CLOSED), or ineligible Technician
+    DB --> Service : Validation failure (rollback)
+    Service --> Client : HTTP 404 / 409 / 422 - Error response
+    Client --> Admin : Show failure message
+else Valid assignment
+    DB --> Service : Valid records
+
+    alt Existing assignment record (reassignment)
+        Service -> DB : Update existing ASSIGNMENTS row in place\n(technician_id, assigned_by_admin_id, assigned_at)
+        DB --> Service : Assignment updated
+    else First assignment
+        Service -> DB : Insert ASSIGNMENTS row\n(unique complaint_id)
+        DB --> Service : Assignment created
+    end
+
+    opt Complaint status was UNDER_REVIEW
+        Service -> DB : Update status -> ASSIGNED_IN_PROGRESS
+        Service -> DB : Insert COMPLAINT_STATUS_HISTORY\n(UNDER_REVIEW -> ASSIGNED_IN_PROGRESS)
+    end
+    DB --> Service : Commit transaction
+
+    opt Reassignment occurred (previous Technician exists)
+        Service -> DB : Insert notification for previous Technician\n(unassigned; no duplicates)
+    end
+
+    Service -> DB : Insert notification for newly assigned Technician
+    opt Status changed & reporter_id IS NOT NULL
+        Service -> DB : Insert status-change notification for Reporter
+    end
+    DB --> Service : Notifications saved
+
+    Service --> Client : HTTP 200 OK - Assignment confirmed
+    Client --> Admin : Show assignment success
+end
+
+@enduml

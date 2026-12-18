@@ -1,0 +1,68 @@
+@startuml CampusFix_Admin_Report_Review_Sequence
+
+title CampusFix Web Service v2.0 - Admin Report Review and Status Change
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+
+actor Administrator as Admin
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(CompletionController)" as Controller
+control "CompletionWorkflowService" as Service
+database "PostgreSQL\n(Prisma ORM)" as DB
+
+Admin -> Client : Open completion reports
+Client -> Gateway : GET /api/v1/complaints/{id}/completion-reports\n(Bearer JWT)
+Gateway -> Controller : Proxy authenticated request
+Controller -> Service : Auth JWT -> RBAC (ADMIN)
+Service -> DB : Retrieve complaint, category, and reports
+DB --> Service : Reports, status, and category
+Service --> Client : HTTP 200 - Report details
+
+Admin -> Client : Review photo (via GET /completion-reports/{id}/photo)\nand select review outcome
+
+alt Mark as COMPLETED
+    Client -> Gateway : PATCH /api/v1/complaints/{id}/status\n({ status: "COMPLETED" })
+    Gateway -> Controller : Proxy authenticated request
+    Controller -> Service : Verify ADMIN, ASSIGNED_IN_PROGRESS,\nand existing PENDING report
+    Service -> DB : Prisma $transaction:\nUpdate report (APPROVED, reviewed_by_admin_id, reviewed_at)\nUpdate complaint status -> COMPLETED\nInsert COMPLAINT_STATUS_HISTORY
+    DB --> Service : Transaction committed
+
+    opt complaint.reporter_id IS NOT NULL
+        Service -> DB : Insert notification for Reporter
+    end
+    Service --> Client : HTTP 200 - Status updated to COMPLETED
+
+else Request Rework
+    Admin -> Client : Enter mandatory rework remark
+    Client -> Gateway : POST /api/v1/complaints/{id}/rework\n({ remark })
+    Gateway -> Controller : Proxy authenticated request
+    Controller -> Service : Zod validate non-empty remark & ADMIN role
+    Service -> DB : Update latest PENDING report:\nreview_status = REWORK_REQUESTED,\nreview_remark, reviewed_by_admin_id, reviewed_at\n(status stays ASSIGNED_IN_PROGRESS;\nno status history row)
+    DB --> Service : Rework recorded
+    Service -> DB : Notify currently assigned Technician
+    Service --> Client : HTTP 200 - Rework requested
+
+else Close Complaint (CLOSED)
+    Admin -> Client : Enter mandatory closure remark
+    Client -> Gateway : PATCH /api/v1/complaints/{id}/status\n({ status: "CLOSED", remark })
+    Gateway -> Controller : Proxy authenticated request
+    Controller -> Service : Zod validate non-empty remark & ADMIN role
+    Service -> DB : Prisma $transaction:\nUpdate status -> CLOSED & admin_closure_remark\nInsert COMPLAINT_STATUS_HISTORY
+    DB --> Service : Transaction committed
+
+    opt complaint.reporter_id IS NOT NULL
+        Service -> DB : Insert notification for Reporter
+    end
+    Service --> Client : HTTP 200 - Status updated to CLOSED
+end
+
+note over Admin, DB
+  COMPLETED and CLOSED are terminal statuses (HTTP 409 on reopen).
+  Historical completion reports are preserved in PostgreSQL.
+end note
+
+@enduml

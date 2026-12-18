@@ -1,0 +1,59 @@
+@startuml CampusFix_Technician_Tasks_Sequence
+
+title CampusFix Web Service v2.0 - Technician Assigned Tasks and Task Details Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Technician
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(Assignment & Completion Controllers)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+collections "Supabase Private Storage" as Storage
+
+== View and Search Assigned Tasks ==
+
+Technician -> Client : Open Assigned Tasks (optional keyword)
+Client -> Gateway : GET /api/v1/technician/tasks?search=\n(Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> API : Verify JWT, active status, & TECHNICIAN role
+
+alt Unauthorized, inactive, or non-Technician
+    API --> Client : HTTP 401 / 403 - Forbidden
+else Authorized Technician
+    API -> DB : SELECT active ASSIGNED_IN_PROGRESS complaints\nJOIN ASSIGNMENTS WHERE technician_id = authUser.id\nAND optional keyword filter
+    DB --> API : Paginated currently assigned tasks
+    API --> Client : HTTP 200 OK
+end
+
+== View Task Details, Original Photo & Prior Reports ==
+
+Technician -> Client : Select assigned task
+Client -> Gateway : GET /api/v1/complaints/{id} (Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> DB : Verify ASSIGNMENTS.technician_id = authUser.id
+
+alt Not found or not currently assigned to Technician
+    API --> Client : HTTP 403 / 404 - Access denied or missing
+else Assigned task confirmed
+    API --> Client : HTTP 200 OK - Task details & category name
+
+    opt Has original complaint photo
+        Client -> Gateway : GET /api/v1/complaints/{id}/photo (Bearer JWT)
+        Gateway -> API : Proxy authenticated request
+        API -> DB : Verify current assignment & photo_path key
+        API -> Storage : Read private image bytes
+        API --> Client : HTTP 200 - Stream original photo
+    end
+
+    Client -> Gateway : GET /api/v1/complaints/{id}/completion-reports\n(Bearer JWT)
+    Gateway -> API : Proxy authenticated request
+    API -> DB : Verify current assignment & SELECT COMPLETION_REPORTS
+    API --> Client : HTTP 200 - Historical reports & rework remarks
+end
+
+@enduml

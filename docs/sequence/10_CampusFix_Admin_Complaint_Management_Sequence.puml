@@ -1,0 +1,96 @@
+@startuml CampusFix_Admin_Complaint_Management_Sequence
+
+title CampusFix Web Service v2.0 - Admin Complaint Management (CRUDS and Direct Closure) Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Administrator as Admin
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(ComplaintController & Service)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+collections "Supabase Private Storage" as Storage
+
+== View, Search, and Filter All Complaints ==
+
+Admin -> Client : Open Complaint Management
+Client -> Gateway : GET /api/v1/complaints?keyword=&status=&category_id=\n(Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> API : Verify JWT, active status, & ADMIN role
+API -> DB : SELECT all COMPLAINTS JOIN category\nwith combined AND filters (keyword, status, category_id)
+DB --> API : Matching complaints (Reporter- & Admin-created)
+API --> Client : HTTP 200 - Paginated complaint list
+
+== Create Complaint (Admin-Created, No Reporter) ==
+
+Admin -> Client : Submit complaint (no Reporter)
+Client -> Gateway : POST /api/v1/complaints\n(Bearer JWT, multipart/form-data)
+Gateway -> API : Proxy request
+API -> API : Auth JWT -> RBAC (ADMIN) -> Multer -> Zod validate
+API -> DB : Verify category_id exists
+
+alt Validation or category check fails
+    API --> Client : HTTP 400 / 422 - Validation errors
+else Valid Admin complaint
+    opt Optional photo uploaded
+        API -> Storage : Upload to private bucket
+        Storage --> API : Stored object key (photo_path)
+    end
+    API -> DB : Prisma $transaction:\nINSERT COMPLAINTS (reporter_id = NULL,\ncreated_by_admin_id = adminId, status = UNDER_REVIEW)\nINSERT COMPLAINT_STATUS_HISTORY (NULL -> UNDER_REVIEW)
+    DB --> API : Complaint created (CHECK XOR satisfied)
+    API --> Client : HTTP 201 Created
+end
+
+== Edit Complaint (Including Category Change) ==
+
+Admin -> Client : Edit complaint fields / category
+Client -> Gateway : PATCH /api/v1/complaints/{id} (Bearer JWT)
+Gateway -> API : Proxy request
+API -> API : Verify ADMIN role & Zod validate
+API -> DB : Verify complaint & category_id exist
+API -> DB : UPDATE COMPLAINTS\n(no COMPLAINT_STATUS_HISTORY row on ordinary edit)
+API --> Client : HTTP 200 - Updated complaint
+
+== Direct Closure from UNDER_REVIEW & Terminal-State Guard ==
+
+Admin -> Client : Close complaint with mandatory remark
+Client -> Gateway : PATCH /api/v1/complaints/{id}/status\n({ status: "CLOSED", remark })
+Gateway -> API : Proxy request
+API -> DB : Fetch complaint status & reporter_id
+
+alt Not found
+    API --> Client : HTTP 404 - Not found
+else Already COMPLETED or CLOSED
+    API --> Client : HTTP 409 - Terminal status cannot be changed
+else Missing remark
+    API --> Client : HTTP 422 - Closure remark is mandatory
+else Valid transition
+    API -> DB : Prisma $transaction:\nUPDATE status -> CLOSED, admin_closure_remark\nINSERT COMPLAINT_STATUS_HISTORY
+    opt complaint.reporter_id IS NOT NULL
+        API -> DB : Insert notification for Reporter
+    end
+    API --> Client : HTTP 200 - Complaint closed
+end
+
+== Permanent Hard Delete Complaint ==
+
+Admin -> Client : Confirm delete complaint
+Client -> Gateway : DELETE /api/v1/complaints/{id} (Bearer JWT)
+Gateway -> API : Proxy request
+API -> DB : Retrieve linked photo_path keys\n(complaint + completion reports)
+
+alt Not found
+    API --> Client : HTTP 404 - Not found
+else Exists
+    API -> DB : Prisma $transaction:\nDELETE FROM COMPLAINTS WHERE id = {id}\n(ON DELETE CASCADE removes assignments, reports,\nstatus history, and notifications)
+    opt Linked image objects exist
+        API -> Storage : Delete objects from private bucket
+    end
+    API --> Client : HTTP 200 - Permanently deleted
+end
+
+@enduml

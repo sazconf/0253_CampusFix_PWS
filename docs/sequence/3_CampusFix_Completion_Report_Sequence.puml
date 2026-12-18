@@ -1,0 +1,67 @@
+@startuml CampusFix_Completion_Report_Sequence
+
+title CampusFix Web Service v2.0 - Completion Report Submission
+
+autonumber
+skinparam monochrome true
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Technician
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(CompletionController)" as Controller
+control "CompletionWorkflowService" as Service
+database "PostgreSQL\n(Prisma ORM)" as DB
+collections "Supabase Private Storage" as Storage
+
+Technician -> Client : Open assigned task
+Client -> Gateway : GET /api/v1/complaints/{id} (Bearer JWT)
+Gateway -> Controller : Proxy authenticated request
+Controller -> Service : Verify JWT, TECHNICIAN role,\nand current assignment
+Service -> DB : Retrieve complaint details & category
+DB --> Service : Task details and category name
+Service --> Client : HTTP 200 - Task details
+
+Technician -> Client : Enter mandatory completion remark\nand attach mandatory photo
+Technician -> Client : Submit completion report
+
+Client -> Gateway : POST /api/v1/complaints/{id}/completion-report\n(Bearer JWT, multipart photo + remark)
+Gateway -> Controller : Proxy authenticated request
+
+Controller -> Controller : Auth JWT -> RBAC (TECHNICIAN)\n-> Multer (memoryStorage, <= 5 MB)\n-> Zod validate remark
+Controller -> Service : submitReport(techId, complaintId, remark, file)
+
+alt Missing photo/remark or invalid image content
+    Service --> Client : HTTP 422 - Validation error
+else Valid report data
+    Service -> DB : Verify complaint is ASSIGNED_IN_PROGRESS\nand current assignment belongs to techId
+    DB --> Service : Assignment verified
+
+    Service -> Storage : Upload completion photo to private bucket\n(completions/{uuid}.{ext})
+    Storage --> Service : Stored object key (photo_path)
+
+    Service -> DB : Insert COMPLETION_REPORTS\n(review_status = PENDING;\nmultiple reports allowed; history preserved)
+
+    alt Database insertion successful
+        DB --> Service : Report saved
+        Service -> DB : Create NOTIFICATIONS for all active Admins
+        DB --> Service : Notifications saved
+        Service --> Client : HTTP 201 Created - Report submitted
+        Client --> Technician : Show submission success (awaiting Admin review)
+        note over Client,DB
+          Complaint status remains ASSIGNED_IN_PROGRESS.
+          Historical reports are preserved, and Technician
+          may submit another report if Admin requests rework.
+        end note
+    else Database insertion failed
+        DB --> Service : Insertion failed
+        Service -> Storage : Delete uploaded photo (cleanup)
+        Storage --> Service : Cleanup completed
+        Service --> Client : HTTP 500 - Submission failed
+        Client --> Technician : Display submission error
+    end
+end
+
+@enduml

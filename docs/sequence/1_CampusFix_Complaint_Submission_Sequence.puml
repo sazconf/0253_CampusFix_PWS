@@ -1,0 +1,70 @@
+@startuml CampusFix_Complaint_Submission_Sequence
+
+title CampusFix Web Service v2.0 - Complaint Submission Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Reporter
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(ComplaintController)" as Controller
+control "ComplaintService &\nNotificationService" as Service
+database "PostgreSQL\n(Prisma ORM)" as DB
+collections "Supabase Private Storage" as Storage
+
+Reporter -> Client : Open complaint form
+Client -> Gateway : GET /api/v1/categories (Bearer JWT)
+Gateway -> Controller : Proxy authenticated request
+Controller -> Service : Authenticate user (REPORTER / ADMIN / TECHNICIAN)
+Service -> DB : Retrieve 6 predefined categories
+DB --> Service : Category list (id, name, description)
+Service --> Client : HTTP 200 - Category list
+
+Reporter -> Client : Select category, enter details,\nand attach optional photo
+Reporter -> Client : Submit complaint
+
+Client -> Gateway : POST /api/v1/complaints\n(Bearer JWT, multipart/form-data)
+Gateway -> Gateway : Validate Authorization header\n& edge rate limit
+Gateway -> Controller : Proxy request to Express API
+
+Controller -> Controller : Auth JWT -> RBAC (REPORTER / ADMIN)\n-> Multer (memoryStorage, <= 5 MB)\n-> Zod validate fields & category_id
+Controller -> Service : createComplaint(authUser, data, file?)
+Service -> DB : Verify category_id exists
+DB --> Service : Category lookup result
+
+alt Authentication or validation fails
+    Service --> Client : HTTP 400 / 401 / 403 / 422\nStandard JSON error envelope
+    Client --> Reporter : Display validation / error message
+else Submission successful
+    opt Optional photo uploaded
+        Service -> Service : Verify MIME & actual image magic bytes\n(JPEG / PNG / WebP, <= 5 MB)
+        Service -> Storage : Upload to private bucket\n(complaints/{uuid}.{ext})
+        Storage --> Service : Stored object key (photo_path)
+    end
+
+    Service -> DB : Prisma $transaction:\nINSERT COMPLAINTS (reporter_id = authUser.id,\ncreated_by_admin_id = NULL, status = UNDER_REVIEW)\nINSERT COMPLAINT_STATUS_HISTORY\n(old_status = NULL, new_status = UNDER_REVIEW)
+    alt DB transaction fails
+        DB --> Service : Rollback
+        opt Photo was uploaded
+            Service -> Storage : Delete orphaned object
+        end
+        Service --> Client : HTTP 500 - Internal server error
+    else Transaction committed
+        DB --> Service : Created complaint ID
+        Service -> DB : Insert NOTIFICATIONS per active Admin
+        DB --> Service : Notifications saved
+        Service --> Client : HTTP 201 Created\n(complaint details without raw storage path)
+        Client --> Reporter : Complaint submitted successfully
+    end
+end
+
+note over Client, DB
+  category_id is mandatory for every complaint (Reporter-created and Admin-created).
+  PostgreSQL native CHECK constraint enforces reporter_id XOR created_by_admin_id.
+end note
+
+@enduml

@@ -1,0 +1,105 @@
+@startuml CampusFix_AI_Chatbot_Sequence
+
+title CampusFix Web Service v2.0 - Role-Aware AI Chatbot Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "User\n(REPORTER / ADMIN / TECHNICIAN)" as User
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel Edge Middleware)" as Gateway
+control "Express API\n(Auth, RBAC, AI Rate Limiter)" as API
+control "ChatController &\nChatService" as ChatSvc
+control "Domain Services\n(Complaint / Task / User / Dashboard)" as DomainSvc
+database "PostgreSQL\n(Prisma ORM)" as DB
+participant "External LLM API\n(Gemini)" as LLM
+
+== Send Natural-Language Message ==
+
+User -> Client : Enter prompt (search, filter, or explain)
+Client -> Gateway : POST /api/v1/chat/messages\n(Bearer JWT, { message, session_id? })
+Gateway -> Gateway : Validate Authorization header\n& edge rate limit
+Gateway -> API : Proxy via Tailscale -> VPS Nginx/PM2
+
+API -> API : Verify JWT & DB active/non-deleted status
+API -> API : Check AI-specific rate limiter
+
+alt AI Rate Limit Exceeded
+    API --> Gateway : HTTP 429 Too Many Requests
+    Gateway --> Client : HTTP 429
+    Client --> User : Show retry-after message
+else Within Limit
+    API -> ChatSvc : handleMessage(authUser, dto)
+    ChatSvc -> ChatSvc : Zod validate (message 1..1000 chars)
+
+    alt session_id provided
+        ChatSvc -> DB : Find CHAT_SESSIONS\nWHERE id = session_id AND user_id = authUser.id
+        DB --> ChatSvc : Session or NULL
+        opt Session missing or owned by another user
+            ChatSvc --> Client : HTTP 404 Session not found
+        end
+    else New session
+        ChatSvc -> DB : Create CHAT_SESSIONS\n(user_id = authUser.id, title)
+        DB --> ChatSvc : New session_id
+    end
+
+    ChatSvc -> DB : Insert CHAT_MESSAGES (sender = USER, content)
+
+    ChatSvc -> LLM : Step 1: Extract structured intent\n(keyword, status, category, intent)
+    note right of LLM
+      Safety Rule: LLM NEVER generates
+      or executes raw SQL. It returns
+      strict JSON intent/filter fields only.
+    end note
+
+    alt External LLM Timeout / Failure
+        LLM --> ChatSvc : Error / Timeout
+        ChatSvc --> Client : HTTP 502 / 503 - AI service unavailable
+    else Intent Extracted
+        LLM --> ChatSvc : { intent, keyword?, status?, category? }
+
+        alt Role == REPORTER
+            ChatSvc -> DomainSvc : Query own complaints & details\n(reporter_id = authUser.id)
+        else Role == TECHNICIAN
+            ChatSvc -> DomainSvc : Query currently assigned active tasks\n(assignments.technician_id = authUser.id)
+        else Role == ADMIN
+            ChatSvc -> DomainSvc : Query all complaints, pending reports,\nsystem summary, & eligible users
+        end
+
+        DomainSvc -> DB : Parameterized Prisma query\n(strictly RBAC-scoped)
+        DB --> DomainSvc : Authorized records
+        DomainSvc --> ChatSvc : Grounded dataset
+
+        ChatSvc -> LLM : Step 2: Synthesize answer using\nONLY authorized dataset + recent context
+        LLM --> ChatSvc : Grounded natural-language reply
+
+        ChatSvc -> DB : Insert CHAT_MESSAGES\n(sender = ASSISTANT, content,\nmetadata = { filters_applied, matched_ids })
+        ChatSvc -> DB : Update CHAT_SESSIONS.updated_at
+
+        ChatSvc --> API : { session_id, reply,\nfilters_applied, matched_items }
+        API --> Gateway : HTTP 200 OK (JSON envelope)
+        Gateway --> Client : HTTP 200 OK
+        Client --> User : Display AI response & matched records
+    end
+end
+
+== Manage Own Chat Sessions ==
+
+User -> Client : List / view / delete chat sessions
+Client -> Gateway : GET /api/v1/chat/sessions\nGET /api/v1/chat/sessions/{id}\nDELETE /api/v1/chat/sessions/{id}
+Gateway -> API : Proxy authenticated request
+API -> ChatSvc : Enforce user_id = authUser.id
+ChatSvc -> DB : Prisma query/delete scoped by user_id\n(DELETE cascades CHAT_MESSAGES)
+
+alt Session not found or owned by another user
+    DB --> ChatSvc : NULL
+    ChatSvc --> Client : HTTP 404 Session not found
+else Owned session
+    DB --> ChatSvc : Sessions / messages / deleted
+    ChatSvc --> Client : HTTP 200 OK
+end
+
+@enduml

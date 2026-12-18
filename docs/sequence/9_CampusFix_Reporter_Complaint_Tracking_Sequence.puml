@@ -1,0 +1,86 @@
+@startuml CampusFix_Reporter_Complaint_Tracking_Sequence
+
+title CampusFix Web Service v2.0 - Reporter Complaint Tracking and Details Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Reporter
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(Complaint & Completion Controllers)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+collections "Supabase Private Storage" as Storage
+
+== List, Search, and Filter Own Complaints ==
+
+Reporter -> Client : Open My Complaints
+Client -> Gateway : GET /api/v1/categories (Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> DB : SELECT COMPLAINT_CATEGORIES
+DB --> API : 6 predefined categories
+API --> Client : HTTP 200 - Categories
+
+Client -> Gateway : GET /api/v1/complaints?keyword=&status=&category_id=\n(Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> API : Verify JWT, active status, & REPORTER role
+
+alt Unauthorized or inactive account
+    API --> Client : HTTP 401 / 403 - Error response
+else Authorized Reporter
+    API -> DB : SELECT complaints JOIN category\nWHERE reporter_id = authUser.id\nAND combined AND filters (keyword, status, category_id)
+    DB --> API : Matching own complaints (paginated)
+    API --> Client : HTTP 200 - Own complaint list
+end
+
+== View Complaint Details, History & Private Photo ==
+
+Reporter -> Client : Select complaint
+Client -> Gateway : GET /api/v1/complaints/{id} (Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> DB : Verify reporter_id = authUser.id\nand load complaint, category, & current assignment
+
+alt Not found or belongs to another Reporter
+    API --> Client : HTTP 403 / 404 - Error response
+else Owned complaint found
+    API --> Client : HTTP 200 - Complaint details
+
+    Client -> Gateway : GET /api/v1/complaints/{id}/history (Bearer JWT)
+    Gateway -> API : Proxy authenticated request
+    API -> DB : Verify ownership & SELECT COMPLAINT_STATUS_HISTORY
+    API --> Client : HTTP 200 - Chronological status history
+
+    opt Complaint has photo
+        Client -> Gateway : GET /api/v1/complaints/{id}/photo (Bearer JWT)
+        Gateway -> API : Proxy authenticated request
+        API -> DB : Verify ownership & fetch photo_path key
+        API -> Storage : Read private image bytes
+        Storage --> API : Image stream
+        API --> Client : HTTP 200 - Stream image (X-Content-Type-Options: nosniff)
+    end
+end
+
+== View Completion Reports ==
+
+Reporter -> Client : Open completion reports section
+Client -> Gateway : GET /api/v1/complaints/{id}/completion-reports\n(Bearer JWT)
+Gateway -> API : Proxy authenticated request
+API -> DB : Verify ownership & SELECT COMPLETION_REPORTS
+
+alt No reports or unauthorized
+    API --> Client : HTTP 200 ([]) or HTTP 403 / 404
+else Reports found
+    API --> Client : HTTP 200 - Historical completion reports
+    opt Load completion photo
+        Client -> Gateway : GET /api/v1/completion-reports/{id}/photo\n(Bearer JWT)
+        Gateway -> API : Proxy authenticated request
+        API -> DB : Verify parent complaint ownership
+        API -> Storage : Read private completion image bytes
+        API --> Client : HTTP 200 - Stream completion photo
+    end
+end
+
+@enduml

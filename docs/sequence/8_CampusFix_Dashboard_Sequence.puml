@@ -1,0 +1,42 @@
+@startuml CampusFix_Dashboard_Sequence
+
+title CampusFix Web Service v2.0 - Role-Specific Dashboard Sequence Diagram
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "User\n(REPORTER / ADMIN / TECHNICIAN)" as User
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "API Gateway\n(Vercel / Nginx)" as Gateway
+control "Express API\n(DashboardController &\nDashboardService)" as API
+database "PostgreSQL\n(Prisma ORM)" as DB
+
+User -> Client : Open dashboard (or refresh)
+Client -> Gateway : GET /api/v1/dashboard (Bearer JWT)
+Gateway -> Gateway : Validate Authorization header & edge rate limit
+Gateway -> API : Proxy request
+
+API -> API : Verify JWT & DB active/non-deleted status\n(is_active = true AND deleted_at IS NULL)
+
+alt Invalid/expired JWT or inactive/soft-deleted account
+    API --> Client : HTTP 401 / 403 - Unauthorized or unavailable
+else Authenticated active user
+    alt Role == REPORTER
+        API -> DB : Aggregate own complaint counts\n(total, under_review, assigned_in_progress,\ncompleted, closed) + 5 recent own complaints
+        DB --> API : Reporter dashboard summary
+    else Role == ADMIN
+        API -> DB : Aggregate system-wide complaint counts by status,\neligible user counts (excluding ADMIN & soft-deleted),\n+ 5 recent complaints
+        DB --> API : Admin dashboard summary
+    else Role == TECHNICIAN
+        API -> DB : Aggregate assigned task counts,\ncompletion report counts (pending/approved/rework),\n+ 5 recent active ASSIGNED_IN_PROGRESS tasks
+        DB --> API : Technician dashboard summary
+    end
+
+    API --> Client : HTTP 200 OK - Role-scoped JSON summary
+    Client --> User : Render dashboard
+end
+
+@enduml

@@ -1,0 +1,65 @@
+@startuml CampusFix_Gateway_Proxy_Security_Sequence
+
+title CampusFix Web Service v2.0 - API Gateway, Rate Limiting & Tailscale/VPS Routing Sequence
+
+autonumber
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "User / Tester" as User
+boundary "Client\n(Web App / Postman / Swagger UI)" as Client
+participant "Vercel Edge Middleware\n(API Gateway)" as Gateway
+cloud "Tailscale Mesh\n(Private WireGuard Tunnel)" as Tailscale
+participant "VPS: Nginx\nReverse Proxy" as Nginx
+participant "VPS: PM2 ->\nExpress API" as Express
+database "Supabase PostgreSQL\n& Private Storage" as Supabase
+
+User -> Client : Send API request
+Client -> Gateway : HTTPS Request\n/api/v1/*
+
+== Stage 1: Gateway Authorization Header Check ==
+
+alt Protected route missing or malformed Bearer token
+    Gateway --> Client : HTTP 401 Unauthorized\n(Standard JSON error envelope)
+    Client --> User : Prompt authentication
+else Public route (/health, /auth/login, /auth/register, /api-docs)\nOR valid Bearer token format
+
+    == Stage 2: Gateway Edge Rate Limiting ==
+    Gateway -> Gateway : Evaluate rate limit\n(Auth / AI / General bucket)
+
+    alt Rate limit exceeded at gateway
+        Gateway --> Client : HTTP 429 Too Many Requests\n(Retry-After header)
+        Client --> User : Rate limit message
+    else Allowed
+        Gateway -> Gateway : Attach proxy headers\n(X-Gateway-Proxy, X-Forwarded-For,\nX-Request-Id)
+
+        == Stage 3: Private Network Routing ==
+        Gateway -> Tailscale : Forward request to VPS private IP
+        Tailscale -> Nginx : Encrypted WireGuard transport
+
+        Nginx -> Nginx : Enforce max body size (6M)\n& security headers
+        Nginx -> Express : proxy_pass http://127.0.0.1:PORT
+
+        == Stage 4: Express Middleware Pipeline & Persistence ==
+        Express -> Express : Helmet -> CORS -> Logger ->\nExpress Rate Limiter -> Auth JWT ->\nRBAC -> Zod Validator / Multer
+        Express -> Supabase : Prisma query (TLS)\nand/or private Storage operation
+        Supabase --> Express : Data / file result
+
+        Express --> Nginx : JSON envelope / binary stream
+        Nginx --> Tailscale : Response
+        Tailscale --> Gateway : Response
+        Gateway --> Client : HTTPS Response + X-Request-Id
+        Client --> User : Display result
+    end
+end
+
+note over Gateway, Supabase
+  End-to-end verification satisfies CPMK 4 & CPMK 5:
+  - Client -> Vercel Edge Middleware Gateway (auth check + rate limit + proxy)
+  - Gateway -> Tailscale private mesh -> VPS (Nginx + PM2 + Express)
+  - Express -> Supabase PostgreSQL + Private Storage
+end note
+
+@enduml
