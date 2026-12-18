@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  REPORTER
+  ADMIN
+  TECHNICIAN
+}
+
+enum ComplaintStatus {
+  UNDER_REVIEW
+  ASSIGNED_IN_PROGRESS
+  COMPLETED
+  CLOSED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REWORK_REQUESTED
+}
+
+enum ChatSender {
+  USER
+  ASSISTANT
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  name         String    @db.VarChar(150)
+  email        String    @unique @db.VarChar(191)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  role         UserRole
+  isActive     Boolean   @default(true) @map("is_active")
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  authTokens             AuthToken[]
+  reportedComplaints     Complaint[]              @relation("ReporterComplaints")
+  adminCreatedComplaints Complaint[]              @relation("AdminCreatedComplaints")
+  technicianAssignments  Assignment[]             @relation("TechnicianAssignments")
+  adminAssignments       Assignment[]             @relation("AdminAssignments")
+  submittedReports       CompletionReport[]       @relation("TechnicianReports")
+  reviewedReports        CompletionReport[]       @relation("AdminReviewedReports")
+  notifications          Notification[]
+  statusChanges          ComplaintStatusHistory[]
+  chatSessions           ChatSession[]
+
+  @@index([role], name: "idx_users_role")
+  @@index([isActive], name: "idx_users_is_active")
+  @@index([deletedAt], name: "idx_users_deleted_at")
+  @@index([name], name: "idx_users_name")
+  @@map("users")
+}
+
+model AuthToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], name: "idx_auth_tokens_user_id")
+  @@index([expiresAt], name: "idx_auth_tokens_expires_at")
+  @@index([revokedAt], name: "idx_auth_tokens_revoked_at")
+  @@map("auth_tokens")
+}
+
+model ComplaintCategory {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(100)
+  description String   @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  complaints Complaint[]
+
+  @@map("complaint_categories")
+}
+
+model Complaint {
+  id                 Int             @id @default(autoincrement())
+  reporterId         Int?            @map("reporter_id")
+  createdByAdminId   Int?            @map("created_by_admin_id")
+  categoryId         Int             @map("category_id")
+  title              String          @db.VarChar(200)
+  description        String          @db.Text
+  location           String          @db.VarChar(200)
+  photoPath          String?         @map("photo_path") @db.VarChar(255)
+  status             ComplaintStatus @default(UNDER_REVIEW)
+  adminClosureRemark String?         @map("admin_closure_remark") @db.Text
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  reporter          User?                    @relation("ReporterComplaints", fields: [reporterId], references: [id], onDelete: SetNull)
+  createdByAdmin    User?                    @relation("AdminCreatedComplaints", fields: [createdByAdminId], references: [id], onDelete: Restrict)
+  category          ComplaintCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assignment        Assignment?
+  completionReports CompletionReport[]
+  notifications     Notification[]
+  statusHistory     ComplaintStatusHistory[]
+
+  @@index([reporterId], name: "idx_complaints_reporter_id")
+  @@index([createdByAdminId], name: "idx_complaints_created_by_admin_id")
+  @@index([categoryId], name: "idx_complaints_category_id")
+  @@index([status], name: "idx_complaints_status")
+  @@index([title], name: "idx_complaints_title")
+  @@index([location], name: "idx_complaints_location")
+  @@index([createdAt], name: "idx_complaints_created_at")
+  @@map("complaints")
+}
+
+model Assignment {
+  id                Int      @id @default(autoincrement())
+  complaintId       Int      @unique @map("complaint_id")
+  technicianId      Int      @map("technician_id")
+  assignedByAdminId Int      @map("assigned_by_admin_id")
+  assignedAt        DateTime @default(now()) @map("assigned_at")
+
+  complaint       Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  technician      User      @relation("TechnicianAssignments", fields: [technicianId], references: [id], onDelete: Restrict)
+  assignedByAdmin User      @relation("AdminAssignments", fields: [assignedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([technicianId], name: "idx_assignments_technician_id")
+  @@index([assignedByAdminId], name: "idx_assignments_assigned_by_admin_id")
+  @@map("assignments")
+}
+
+model CompletionReport {
+  id                Int          @id @default(autoincrement())
+  complaintId       Int          @map("complaint_id")
+  technicianId      Int          @map("technician_id")
+  photoPath         String       @map("photo_path") @db.VarChar(255)
+  remark            String       @db.Text
+  submittedAt       DateTime     @default(now()) @map("submitted_at")
+  reviewStatus      ReviewStatus @default(PENDING) @map("review_status")
+  reviewRemark      String?      @map("review_remark") @db.Text
+  reviewedByAdminId Int?         @map("reviewed_by_admin_id")
+  reviewedAt        DateTime?    @map("reviewed_at")
+
+  complaint       Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  technician      User      @relation("TechnicianReports", fields: [technicianId], references: [id], onDelete: Restrict)
+  reviewedByAdmin User?     @relation("AdminReviewedReports", fields: [reviewedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([complaintId], name: "idx_completion_reports_complaint_id")
+  @@index([technicianId], name: "idx_completion_reports_technician_id")
+  @@index([reviewStatus], name: "idx_completion_reports_review_status")
+  @@index([reviewedByAdminId], name: "idx_completion_reports_reviewed_by_admin_id")
+  @@map("completion_reports")
+}
+
+model Notification {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @map("user_id")
+  complaintId Int?      @map("complaint_id")
+  title       String    @db.VarChar(150)
+  message     String    @db.Text
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  complaint Complaint? @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead], name: "idx_notifications_user_read")
+  @@index([complaintId], name: "idx_notifications_complaint_id")
+  @@index([createdAt], name: "idx_notifications_created_at")
+  @@map("notifications")
+}
+
+model ComplaintStatusHistory {
+  id              Int              @id @default(autoincrement())
+  complaintId     Int              @map("complaint_id")
+  changedByUserId Int              @map("changed_by_user_id")
+  oldStatus       ComplaintStatus? @map("old_status")
+  newStatus       ComplaintStatus  @map("new_status")
+  remark          String?          @db.Text
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  complaint     Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  changedByUser User      @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([complaintId], name: "idx_status_history_complaint_id")
+  @@index([changedByUserId], name: "idx_status_history_changed_by_user_id")
+  @@index([createdAt], name: "idx_status_history_created_at")
+  @@map("complaint_status_history")
+}
+
+model ChatSession {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  title     String   @db.VarChar(200)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt], name: "idx_chat_sessions_user_updated")
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        Int        @id @default(autoincrement())
+  sessionId Int        @map("session_id")
+  sender    ChatSender
+  content   String     @db.Text
+  metadata  Json?      @db.JsonB
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt], name: "idx_chat_messages_session_created")
+  @@map("chat_messages")
+}
