@@ -1,0 +1,10 @@
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-jwt-secret-key-at-least-32-characters-long';
+process.env.JWT_ALGORITHM = 'HS256';
+process.env.JWT_ISSUER = 'http://localhost:3000';
+process.env.JWT_AUDIENCE = 'campusfix-test-client';
+process.env.BCRYPT_ROUNDS = '4';
+process.env.RATE_LIMIT_MAX = '200';
+process.env.AUTH_RATE_LIMIT_MAX = '50';
+process.env.AI_RATE_LIMIT_MAX = '5';
+process.env.CORS_ALLOWED_ORIGINS = 'http://localhost:3000,http://localhost:5173';
