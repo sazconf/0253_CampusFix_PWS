@@ -1,3 +1,5 @@
+// Zod schemas for complaints, combined AND filters, assignment, completion reports, rework, and terminal status changes.
+// Keywords: zod, complaint validator, status enum, coerce number, filter query, rework
 const { z } = require('zod');
 
 const COMPLAINT_STATUSES = ['UNDER_REVIEW', 'ASSIGNED_IN_PROGRESS', 'COMPLETED', 'CLOSED'];

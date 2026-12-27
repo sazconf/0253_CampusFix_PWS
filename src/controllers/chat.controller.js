@@ -1,3 +1,5 @@
+// Role-Aware AI Chatbot controller: handles prompt submission and owned chat session management.
+// Keywords: chat controller, ai assistant, chat sessions, async, next(error)
 const { sendSuccess } = require('../utils/response');
 const chatService = require('../services/chat.service');
 

@@ -1,3 +1,5 @@
+// Complaint controller: handles HTTP requests for listing, viewing, creating (with req.file), updating, and deleting.
+// Keywords: complaint controller, cruds, req.file, multer, pagination, async, next(error)
 const { sendSuccess, sendCreated } = require('../utils/response');
 const complaintService = require('../services/complaint.service');
 

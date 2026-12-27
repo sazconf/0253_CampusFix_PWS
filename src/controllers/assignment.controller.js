@@ -1,3 +1,5 @@
+// Assignment controller: handles Admin technician assignment and Technician active task listing.
+// Keywords: assignment controller, assign technician, technician tasks, async, next(error)
 const { sendSuccess } = require('../utils/response');
 const assignmentService = require('../services/assignment.service');
 

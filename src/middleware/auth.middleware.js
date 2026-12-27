@@ -1,3 +1,7 @@
+// Authentication middleware: verifies Bearer JWT AND confirms active, non-deleted status in PostgreSQL.
+// Why async: querying userRepository.findById() hits the database on every protected call so disabled users
+// are blocked immediately even before their 15-minute JWT expires.
+// Keywords: authentication, middleware, bearer jwt, async, await, req.user, next(error), 401
 const AppError = require('../utils/appError');
 const { verifyAccessToken } = require('../utils/jwt');
 const userRepository = require('../repositories/user.repository');
@@ -25,6 +29,7 @@ async function authenticate(req, _res, next) {
       throw AppError.unauthorized('Session is invalid or account is inactive.');
     }
 
+    // Attach verified DB-backed user identity for downstream RBAC middleware and controllers.
     req.user = {
       id: user.id,
       name: user.name,
@@ -35,6 +40,7 @@ async function authenticate(req, _res, next) {
 
     return next();
   } catch (error) {
+    // Forward errors to centralized error.middleware.js via next(error).
     return next(error);
   }
 }

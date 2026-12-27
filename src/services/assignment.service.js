@@ -1,3 +1,6 @@
+// Technician assignment business logic: enforces active TECHNICIAN, blocks terminal states, updates single row in place,
+// transitions UNDER_REVIEW -> ASSIGNED_IN_PROGRESS, and notifies new & previous technicians + reporter.
+// Keywords: assignment service, reassign, notification trigger, terminal state 409, async, await
 const AppError = require('../utils/appError');
 const userRepository = require('../repositories/user.repository');
 const assignmentRepository = require('../repositories/assignment.repository');

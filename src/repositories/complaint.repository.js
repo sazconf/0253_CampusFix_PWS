@@ -1,3 +1,5 @@
+// Complaint repository: parameterized Prisma queries with combined AND filters, pagination, and transactional initial history.
+// Keywords: repository, prisma, complaints, AND filter, pagination, Promise.all, $transaction, initial history
 const { prisma } = require('../config/database');
 
 const COMPLAINT_INCLUDE = {
@@ -57,6 +59,8 @@ const complaintRepository = {
     });
   },
 
+  // Atomic creation: inserts complaint AND its initial NULL -> UNDER_REVIEW status history row together.
+  // Keywords: $transaction, initial status history, atomicity
   createWithInitialHistory({ complaintData, changedByUserId }) {
     return prisma.$transaction(async (tx) => {
       const created = await tx.complaint.create({

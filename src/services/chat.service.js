@@ -1,3 +1,5 @@
+// Role-Aware AI Chatbot orchestration service (Gemini two-stage pipeline).
+// Keywords: ai service, chatService, prompt safety, no raw sql, rbac scoping, session ownership, 404, 502, async, await
 const AppError = require('../utils/appError');
 const aiClient = require('../config/ai');
 const categoryRepository = require('../repositories/category.repository');

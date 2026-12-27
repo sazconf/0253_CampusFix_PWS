@@ -1,3 +1,5 @@
+// Event-driven notification service: creates individual per-recipient records and handles idempotent mark-read.
+// Keywords: notification service, notifyActiveAdmins, unread count, idempotent, async, await
 const notificationRepository = require('../repositories/notification.repository');
 const userRepository = require('../repositories/user.repository');
 const AppError = require('../utils/appError');

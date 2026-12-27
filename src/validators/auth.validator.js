@@ -1,3 +1,5 @@
+// Zod schemas for auth payloads: enforces email format, min 8-char password, confirmation match, and refresh token length.
+// Keywords: zod, auth validator, register schema, login schema, password confirmation, refresh token
 const { z } = require('zod');
 
 const registerSchema = z

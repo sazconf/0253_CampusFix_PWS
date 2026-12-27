@@ -1,3 +1,5 @@
+// Notification repository: user-scoped notification listing, unread count via Promise.all, and idempotent mark-read.
+// Keywords: repository, prisma, notifications, unread count, Promise.all, idempotent
 const { prisma } = require('../config/database');
 
 const notificationRepository = {

@@ -1,3 +1,5 @@
+// Admin User Management business logic: enforces ADMIN protection (no API creation/promotion/edit/delete of ADMIN).
+// Keywords: user service, admin guard, role switch, soft delete, bulk token revocation, async, await
 const AppError = require('../utils/appError');
 const { hashPassword } = require('../utils/password');
 const userRepository = require('../repositories/user.repository');
@@ -94,6 +96,7 @@ const userService = {
     return sanitizeUser(updated);
   },
 
+  // Disabling an account atomically revokes all active refresh tokens in auth_tokens.
   async updateStatus(id, isActive) {
     const target = await userRepository.findById(id);
     if (!target) {
@@ -110,6 +113,7 @@ const userService = {
     return sanitizeUser(updated);
   },
 
+  // Soft-deletes (preserves UNIQUE email forever) and revokes all active refresh tokens.
   async deleteUser(id) {
     const target = await userRepository.findById(id);
     if (!target) {

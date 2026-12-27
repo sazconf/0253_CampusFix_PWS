@@ -1,3 +1,5 @@
+// Zod schemas for Admin user management: .strict() rejects unexpected mass-assignment fields like isActive/deletedAt.
+// Keywords: zod, user validator, strict mode, mass assignment prevention, pagination
 const { z } = require('zod');
 
 const listUsersQuerySchema = z.object({

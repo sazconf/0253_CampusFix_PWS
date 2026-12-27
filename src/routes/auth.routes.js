@@ -1,3 +1,5 @@
+// Authentication routes (/api/v1/auth/*): public register/login/refresh with authLimiter, protected logout.
+// Keywords: auth routes, register, login, refresh token, logout, rate limit, validation
 const express = require('express');
 const authController = require('../controllers/auth.controller');
 const { authenticate } = require('../middleware/auth.middleware');

@@ -1,3 +1,5 @@
+// Central API router mounted under /api/v1 — aggregates every feature route module.
+// Keywords: routes, express router, api v1, endpoints, dashboard, technician tasks, photo streaming
 const express = require('express');
 const healthRoutes = require('./health.routes');
 const authRoutes = require('./auth.routes');

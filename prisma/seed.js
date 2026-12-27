@@ -1,3 +1,6 @@
+// Idempotent category seeder: inserts the 6 fixed complaint categories using Prisma upsert().
+// Safe to re-run multiple times without creating duplicate rows.
+// Keywords: seed, prisma upsert, idempotent, complaint categories, database initialization
 require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
 

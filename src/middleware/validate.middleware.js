@@ -1,3 +1,6 @@
+// Zod request validation middleware factory: validates req.body, req.query, or req.params.
+// On failure, groups field errors and forwards HTTP 422 Unprocessable Entity via next().
+// Keywords: validation, zod, middleware, 422, safeParse, sanitize
 const AppError = require('../utils/appError');
 
 function formatZodErrors(zodError) {

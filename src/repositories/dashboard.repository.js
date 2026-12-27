@@ -1,3 +1,5 @@
+// Dashboard repository: runs parallel Prisma count() aggregates via Promise.all for each role dashboard.
+// Keywords: repository, prisma, dashboard, aggregation, Promise.all, count
 const { prisma } = require('../config/database');
 
 const dashboardRepository = {

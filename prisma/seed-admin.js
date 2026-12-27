@@ -1,3 +1,6 @@
+// Out-of-band CLI Admin provisioning script (never exposed via HTTP API).
+// Why: Prevents public registration or privilege escalation to ADMIN role.
+// Keywords: admin seed, cli provisioning, bcrypt, rbac security, out-of-band
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
@@ -14,6 +17,8 @@ function hasFlag(flag) {
   return process.argv.includes(flag);
 }
 
+// Async because database lookup/count/create and bcrypt.hash() are all asynchronous operations.
+// Keywords: async, await, admin creation, password hashing
 async function seedAdmin() {
   const name = parseArg('--name') || (process.env.ADMIN_SEED_NAME || '').trim();
   const email = (parseArg('--email') || (process.env.ADMIN_SEED_EMAIL || '').trim()).toLowerCase();

@@ -1,3 +1,5 @@
+// Completion workflow controller: handles completion reports, rework, status transitions, history, and private photo streaming.
+// Keywords: completion controller, rework, status transition, history, binary photo streaming, sendBinary, async
 const { sendSuccess, sendCreated, sendBinary } = require('../utils/response');
 const completionService = require('../services/completion.service');
 

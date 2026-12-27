@@ -1,3 +1,5 @@
+// OpenAPI 3.0.3 specification served interactively at /api-docs and raw JSON at /api-docs.json.
+// Keywords: swagger, openapi, api docs, bearerauth, request schema, response schema
 const { env } = require('./env');
 
 const errorEnvelope = (message) => ({

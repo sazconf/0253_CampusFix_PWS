@@ -1,3 +1,5 @@
+// Category repository: read-only Prisma queries for the 6 predefined complaint_categories.
+// Keywords: repository, prisma, complaint_categories, read-only
 const { prisma } = require('../config/database');
 
 const categoryRepository = {

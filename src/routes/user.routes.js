@@ -1,3 +1,5 @@
+// Admin-only User Management routes (/api/v1/users/*): router.use() applies authenticate + ADMIN RBAC to all routes.
+// Keywords: user routes, admin only, rbac, cruds, soft delete, router.use
 const express = require('express');
 const userController = require('../controllers/user.controller');
 const { authenticate } = require('../middleware/auth.middleware');

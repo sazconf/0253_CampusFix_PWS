@@ -1,3 +1,5 @@
+// Notification routes (/api/v1/notifications/*): user-scoped notification feed and idempotent mark-as-read.
+// Keywords: notification routes, unread count, mark read, authenticated
 const express = require('express');
 const notificationController = require('../controllers/notification.controller');
 const { authenticate } = require('../middleware/auth.middleware');

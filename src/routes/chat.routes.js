@@ -1,3 +1,5 @@
+// Role-Aware AI Chatbot routes (/api/v1/chat/*): /messages enforces dedicated aiLimiter (20/min per user).
+// Keywords: chat routes, ai chatbot, aiLimiter, sessions, rate limit, authenticated
 const express = require('express');
 const chatController = require('../controllers/chat.controller');
 const { authenticate } = require('../middleware/auth.middleware');

@@ -1,3 +1,5 @@
+// Authentication business logic: public Reporter registration, bcrypt login, atomic refresh rotation, and logout.
+// Keywords: auth service, bcrypt, jwt, refresh rotation, sha256, sanitizeUser, async, await, 401, 403, 409
 const AppError = require('../utils/appError');
 const { env } = require('../config/env');
 const { hashPassword, comparePassword } = require('../utils/password');
@@ -5,6 +7,8 @@ const { signAccessToken, generateOpaqueToken, hashToken } = require('../utils/jw
 const userRepository = require('../repositories/user.repository');
 const authTokenRepository = require('../repositories/authToken.repository');
 
+// Strips sensitive columns (passwordHash, deletedAt) before returning user data to clients.
+// Keywords: dto sanitization, password leak prevention
 function sanitizeUser(user) {
   return {
     id: user.id,
@@ -22,6 +26,7 @@ function buildRefreshExpiry() {
 }
 
 const authService = {
+  // Async: checks email uniqueness, hashes password via bcrypt, and inserts REPORTER-only account.
   async register({ name, email, password, role }) {
     if (role && String(role).toUpperCase() !== 'REPORTER') {
       throw AppError.forbidden('Public registration is strictly restricted to REPORTER accounts.');
@@ -45,6 +50,7 @@ const authService = {
     return sanitizeUser(created);
   },
 
+  // Async: verifies bcrypt hash, checks active/non-deleted flags, issues 15m JWT + 7d hashed refresh token.
   async login({ email, password }) {
     const user = await userRepository.findByEmail(String(email).toLowerCase());
     if (!user) {
@@ -79,6 +85,7 @@ const authService = {
     };
   },
 
+  // Async: rotates opaque refresh token atomically (revokes old hash & stores new hash in one transaction).
   async refresh({ refresh_token: rawRefreshToken }) {
     const oldHash = hashToken(rawRefreshToken);
     const record = await authTokenRepository.findByHash(oldHash);

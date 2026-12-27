@@ -1,3 +1,5 @@
+// Admin User Management controller: handles HTTP I/O for CRUDS, status toggle, and soft deletion.
+// Keywords: user controller, admin, cruds, pagination, soft delete, async, next(error)
 const { sendSuccess, sendCreated } = require('../utils/response');
 const userService = require('../services/user.service');
 

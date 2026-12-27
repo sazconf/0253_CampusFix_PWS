@@ -1,3 +1,5 @@
+// Completion workflow repository: manages completion_reports, rework updates, terminal transactions, and immutable history.
+// Keywords: repository, prisma, completion_reports, rework, completeComplaintTransaction, closeComplaintTransaction, $transaction
 const { prisma } = require('../config/database');
 
 const completionRepository = {
@@ -58,6 +60,7 @@ const completionRepository = {
     });
   },
 
+  // Atomic approval: marks report APPROVED, sets complaint COMPLETED, and appends immutable history row.
   completeComplaintTransaction({ complaintId, reportId, adminId, oldStatus, remark }) {
     return prisma.$transaction(async (tx) => {
       const updatedReport = await tx.completionReport.update({
@@ -89,6 +92,7 @@ const completionRepository = {
     });
   },
 
+  // Atomic closure: sets complaint CLOSED with remark and appends immutable history row.
   closeComplaintTransaction({ complaintId, adminId, oldStatus, remark }) {
     return prisma.$transaction(async (tx) => {
       const updatedComplaint = await tx.complaint.update({

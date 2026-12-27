@@ -1,3 +1,5 @@
+// Public health-check endpoint (GET /api/v1/health) used by uptime checks, gateway, and deployment verification.
+// Keywords: health check, public route, uptime, monitoring
 const express = require('express');
 const { env } = require('../config/env');
 const { sendSuccess } = require('../utils/response');

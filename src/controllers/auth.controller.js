@@ -1,3 +1,6 @@
+// Auth HTTP controller: thin layer delegating business rules to authService and returning JSON envelopes.
+// Every handler is async so service Promises resolve before responding; try/catch forwards errors via next(error).
+// Keywords: auth controller, register, login, refresh, logout, async, await, next(error), 201 created
 const { sendSuccess, sendCreated } = require('../utils/response');
 const authService = require('../services/auth.service');
 

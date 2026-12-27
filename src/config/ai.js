@@ -1,3 +1,6 @@
+// External LLM client (Google Gemini REST API) used by the Role-Aware AI Chatbot.
+// Safety rule: LLM extracts structured JSON filter intent ONLY — it NEVER generates or runs raw SQL.
+// Keywords: ai, gemini, llm, external api, fetch, timeout, abort controller, no raw sql, prompt safety
 const { env } = require('./env');
 const AppError = require('../utils/appError');
 const logger = require('../utils/logger');
@@ -13,6 +16,9 @@ function safeParseJson(text) {
   return JSON.parse(cleaned);
 }
 
+// Sends a prompt to Gemini REST API with an AbortController timeout so slow responses never hang Express.
+// Async because fetch() and res.json() are asynchronous network operations.
+// Keywords: async, await, gemini fetch, timeout, 502 bad gateway, 503 service unavailable
 async function callGemini(prompt, { expectJson = false } = {}) {
   if (!env.ai.apiKey) {
     throw AppError.serviceUnavailable('AI assistant is not configured. Set AI_API_KEY.');

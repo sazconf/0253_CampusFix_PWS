@@ -1,3 +1,6 @@
+// Image upload validator: checks file size (<= 5 MB), declared MIME type, AND actual file magic bytes.
+// Why: Declared extensions/MIME types can be spoofed; magic-byte inspection blocks fake executable uploads.
+// Keywords: image validation, magic bytes, mime type, file upload security, jpeg, png, webp, uuid
 const crypto = require('crypto');
 const { env } = require('../config/env');
 const AppError = require('./appError');
@@ -8,6 +11,8 @@ const MIME_EXTENSIONS = {
   'image/webp': 'webp',
 };
 
+// Inspects binary header bytes to verify the real image format (JPEG, PNG, or WebP).
+// Keywords: detectImageMime, magic bytes, file signature
 function detectImageMime(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) {
     return null;
@@ -78,6 +83,8 @@ function validateImageFile(file, { required = false, fieldName = 'photo' } = {})
   };
 }
 
+// Generates a randomized UUID storage key to prevent path traversal and filename collisions.
+// Keywords: uuid filename, path traversal prevention, storage key
 function buildStorageKey(folder, extension) {
   const safeFolder = folder === 'completions' ? 'completions' : 'complaints';
   return `${safeFolder}/${crypto.randomUUID()}.${extension}`;

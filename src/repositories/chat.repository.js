@@ -1,3 +1,5 @@
+// Chat repository: persists AI chat_sessions and chat_messages (JSONB metadata) strictly scoped by userId.
+// Keywords: repository, prisma, chat_sessions, chat_messages, jsonb, ownership isolation
 const { prisma } = require('../config/database');
 
 const chatRepository = {

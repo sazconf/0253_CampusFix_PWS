@@ -1,3 +1,5 @@
+// Category controller: returns the 6 predefined seeded categories (read-only).
+// Keywords: category controller, predefined categories, async, next(error)
 const { sendSuccess } = require('../utils/response');
 const categoryRepository = require('../repositories/category.repository');
 

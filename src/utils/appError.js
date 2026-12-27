@@ -1,3 +1,6 @@
+// Operational HTTP error class with factory helpers (400, 401, 403, 404, 409, 422, 429, 500, 502, 503).
+// Why: Lets services throw semantic HTTP errors that error.middleware.js converts into consistent JSON envelopes.
+// Keywords: appError, custom error, status code, error handling, operational error
 class AppError extends Error {
   constructor(statusCode, message, errors = null) {
     super(message);

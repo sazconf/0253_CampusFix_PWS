@@ -1,3 +1,5 @@
+// User repository (Prisma data access layer): isolates all SQL/ORM queries on the users table.
+// Keywords: repository, prisma, user queries, soft delete, transaction, Promise.all, pagination
 const { prisma } = require('../config/database');
 
 const PUBLIC_USER_SELECT = {
@@ -71,6 +73,8 @@ const userRepository = {
     });
   },
 
+  // Atomic transaction: soft-deletes user AND revokes all active refresh tokens together.
+  // Keywords: prisma $transaction, atomicity, soft delete, token revocation
   softDeleteAndRevoke(id) {
     return prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({

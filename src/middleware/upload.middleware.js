@@ -1,3 +1,6 @@
+// Multer multipart/form-data upload middleware using memoryStorage (never writes to serverless disk).
+// Enforces 5 MB limit and 1 file per request; image magic bytes are verified in imageValidator.js.
+// Keywords: multer, file upload, multipart, memoryStorage, 5mb limit, 422
 const multer = require('multer');
 const { env } = require('../config/env');
 const AppError = require('../utils/appError');

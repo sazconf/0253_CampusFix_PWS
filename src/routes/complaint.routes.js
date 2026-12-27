@@ -1,3 +1,6 @@
+// Complaint & workflow routes (/api/v1/complaints/*): CRUDS, assignment, completion reports, rework, status, history, photo.
+// Middleware order per route: authenticate -> authorize(roles) -> singlePhoto (if multipart) -> validate(zod) -> controller.
+// Keywords: complaint routes, cruds, assign, completion report, rework, status, history, photo, multipart
 const express = require('express');
 const complaintController = require('../controllers/complaint.controller');
 const assignmentController = require('../controllers/assignment.controller');

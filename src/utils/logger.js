@@ -1,3 +1,5 @@
+// Structured JSON logger (suppressed when NODE_ENV=test to keep Jest output clean).
+// Keywords: logger, structured logging, observability, requestId
 const { env } = require('../config/env');
 
 function log(level, message, meta = {}) {

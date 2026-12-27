@@ -1,3 +1,6 @@
+// Centralized environment loader & validator: reads .env once and exports typed configuration defaults.
+// Why: Keeps secrets and tunables out of source code (12-factor app principle).
+// Keywords: env, dotenv, config, jwt secret, cors origins, rate limit config, environment variables
 require('dotenv').config();
 
 function parseIntOrDefault(value, fallback) {
@@ -73,6 +76,8 @@ const env = {
   backendInternalUrl: String(process.env.BACKEND_INTERNAL_URL || '').trim(),
 };
 
+// Ensures JWT_SECRET meets minimum length for the chosen HMAC algorithm before signing/verifying.
+// Keywords: jwt secret validation, HS256, HS384, HS512, security check
 function validateJwtConfig() {
   if (!env.jwt.secret || env.jwt.secret.length < env.jwt.minSecretLength) {
     throw new Error(

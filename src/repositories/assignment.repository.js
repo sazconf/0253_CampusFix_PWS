@@ -1,3 +1,5 @@
+// Assignment repository: enforces at most ONE current assignment row per complaint (complaint_id UNIQUE).
+// Keywords: repository, prisma, assignments, upsert in place, $transaction, active tasks
 const { prisma } = require('../config/database');
 const { COMPLAINT_INCLUDE } = require('./complaint.repository');
 
@@ -9,6 +11,8 @@ const assignmentRepository = {
     });
   },
 
+  // Transactional assign/reassign: updates existing assignment row in place and transitions UNDER_REVIEW -> ASSIGNED_IN_PROGRESS.
+  // Keywords: $transaction, reassignment, single record, status history
   assignTransactional({ complaintId, technicianId, assignedByAdminId }) {
     return prisma.$transaction(async (tx) => {
       const complaint = await tx.complaint.findUnique({

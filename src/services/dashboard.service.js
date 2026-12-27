@@ -1,3 +1,5 @@
+// Role-specific dashboard aggregation service: returns strictly scoped metrics for REPORTER, ADMIN, or TECHNICIAN.
+// Keywords: dashboard service, aggregation, role scoping, async, await
 const dashboardRepository = require('../repositories/dashboard.repository');
 
 const dashboardService = {

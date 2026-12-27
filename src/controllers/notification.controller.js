@@ -1,3 +1,5 @@
+// Notification controller: returns paginated user notifications with unread_count and marks items read.
+// Keywords: notification controller, unread count, mark read, async, next(error)
 const { sendSuccess } = require('../utils/response');
 const notificationService = require('../services/notification.service');
 

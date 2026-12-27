@@ -1,3 +1,5 @@
+// Complaint business logic: combined AND filters, ownership checks, private photo upload/cleanup, and creator XOR rules.
+// Keywords: complaint service, cruds, ownership check, assertComplaintAccess, photo cleanup, xor, async, await
 const AppError = require('../utils/appError');
 const storage = require('../config/storage');
 const { validateImageFile, buildStorageKey } = require('../utils/imageValidator');
@@ -23,6 +25,7 @@ function serializeReport(r) {
   };
 }
 
+// Serializes complaint DTO without leaking internal Supabase storage key (photoPath).
 function serializeComplaint(c) {
   return {
     id: c.id,
@@ -55,6 +58,8 @@ function serializeComplaint(c) {
   };
 }
 
+// Authorization guard: ADMIN views all, REPORTER views own only, TECHNICIAN views currently assigned only.
+// Keywords: authorization, ownership, horizontal privilege check, 403
 function assertComplaintAccess(complaint, authUser) {
   if (authUser.role === 'ADMIN') return;
   if (authUser.role === 'REPORTER' && complaint.reporterId === authUser.id) return;

@@ -1,3 +1,5 @@
+// Dashboard controller: delegates to dashboardService to return role-specific DB-aggregated metrics.
+// Keywords: dashboard controller, role summary, aggregation, async, next(error)
 const { sendSuccess } = require('../utils/response');
 const dashboardService = require('../services/dashboard.service');
 

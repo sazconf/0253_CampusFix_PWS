@@ -1,3 +1,5 @@
+// Completion report, rework loop, status state-machine, history, and authenticated private photo streaming service.
+// Keywords: completion service, rework, state machine, terminal state 409, immutable history, photo streaming, async
 const AppError = require('../utils/appError');
 const storage = require('../config/storage');
 const { validateImageFile, buildStorageKey, guessMimeFromKey } = require('../utils/imageValidator');
@@ -7,6 +9,7 @@ const notificationService = require('./notification.service');
 const { assertComplaintAccess, serializeReport } = require('./complaint.service');
 
 const completionService = {
+  // Async: uploads mandatory photo first; if DB insert fails, deletes uploaded photo to avoid orphans.
   async submitReport(authUser, complaintId, remark, file) {
     const complaint = await complaintRepository.findById(complaintId);
     if (!complaint) {
@@ -90,6 +93,7 @@ const completionService = {
     return serializeReport(updatedReport);
   },
 
+  // State machine: COMPLETED needs PENDING report; CLOSED needs mandatory remark; terminal states throw 409.
   async updateStatus(adminId, complaintId, { status, remark }) {
     const complaint = await complaintRepository.findById(complaintId);
     if (!complaint) {

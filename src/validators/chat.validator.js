@@ -1,3 +1,5 @@
+// Zod schemas for AI chat prompts (1-1000 chars cap), positive integer :id params, and pagination queries.
+// Keywords: zod, chat validator, idParamSchema, pagination, message length limit
 const { z } = require('zod');
 
 const chatMessageSchema = z.object({

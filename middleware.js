@@ -1,5 +1,6 @@
 /**
  * Vercel Edge Middleware — CampusFix API Gateway (CPMK 4)
+ * Purpose: Runs at the CDN edge BEFORE requests reach Express or the VPS.
  *
  * Responsibilities:
  *  1. Validates Authorization Bearer header presence/format on protected /api/v1/* routes (HTTP 401).
@@ -7,12 +8,16 @@
  *  3. Attaches proxy metadata headers (X-Gateway-Proxy, X-Request-Id, X-Forwarded-For).
  *  4. Proxies requests to BACKEND_INTERNAL_URL (VPS via Tailscale / HTTPS tunnel) when configured,
  *     or continues directly to the Vercel serverless Express entrypoint.
+ *
+ * Keywords: gateway, edge middleware, vercel, proxy, reverse proxy, rate limit, bearer token, cors preflight
  */
 
+// Matcher tells Vercel to run this gateway only on /api/v1/* API paths (not /api-docs static assets).
 export const config = {
   matcher: ['/api/v1/:path*'],
 };
 
+// Public endpoints that do NOT require an Authorization Bearer token at the gateway.
 const PUBLIC_PATHS = new Set([
   '/api/v1/health',
   '/api/v1/auth/register',
@@ -20,8 +25,11 @@ const PUBLIC_PATHS = new Set([
   '/api/v1/auth/refresh',
 ]);
 
+// In-memory sliding window map: key ("bucket:ip") -> { count, resetAt }
 const rateBuckets = new Map();
 
+// Checks whether a client IP exceeded its request quota inside the current time window.
+// Keywords: rate limiting, 429, retry-after, brute force protection
 function checkEdgeRateLimit(key, maxRequests, windowMs) {
   const now = Date.now();
   const entry = rateBuckets.get(key);
@@ -54,6 +62,8 @@ function jsonError(status, message, extraHeaders = {}) {
   );
 }
 
+// Async because forwarding a request body with fetch() and reading upstream responses returns Promises.
+// Keywords: async, await, gateway handler, options preflight, x-request-id, x-gateway-proxy
 export default async function middleware(request) {
   const url = new URL(request.url);
   const { pathname } = url;
