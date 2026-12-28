@@ -24,7 +24,8 @@ const swaggerSpec = {
       'RESTful API backend for CampusFix (UMY Campus Facility Complaint & Maintenance Management System). Built with Node.js, Express, Supabase PostgreSQL, Prisma ORM, bcrypt, JWT + refresh token rotation, RBAC, Multer + Supabase Private Storage, rate limiting, Vercel Edge Middleware Gateway, and a Role-Aware AI Chatbot.',
   },
   servers: [
-    { url: env.appUrl, description: 'Current server' },
+    { url: '/', description: 'Current host (auto)' },
+    { url: env.appUrl, description: 'Configured APP_URL server' },
     { url: 'http://localhost:3000', description: 'Local development server' },
   ],
   components: {
